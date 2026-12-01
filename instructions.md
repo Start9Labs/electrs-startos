@@ -7,6 +7,10 @@ Electrs needs a fully-synced Bitcoin archival node to do anything useful. Instal
 - [Start9 Bitcoin Guides](https://docs.start9.com/bitcoin-guides/) — pointing a wallet at your own Electrum server — certificates, SSL and Tor — which wallets work, and archival versus pruned Bitcoin nodes.
 - [Electrs upstream README](https://github.com/romanz/electrs/blob/master/README.md) — the upstream project's documentation, including configuration reference and protocol notes.
 
+## Requirements
+
+- **Electrs needs an SSD.** Its address index is about 80 GB, and the first build ends with a compaction that rewrites all of it in one pass. On a hard drive that is also serving Bitcoin, that pass can take more than a week, slows Bitcoin and every service using it the whole time, and starts over if Electrs is stopped before it finishes.
+
 ## What you get on StartOS
 
 - An **Electrum protocol server** that indexes the Bitcoin blockchain and answers wallet queries.
