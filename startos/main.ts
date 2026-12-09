@@ -61,10 +61,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
         display: i18n('Bitcoin REST'),
         gracePeriod: 0,
         trigger: sdk.trigger.cooldownTrigger(60_000),
-        fn: async () => {
+        fn: async (signal) => {
           const status = await bitcoinStatus()
           if (status.result !== 'success') return status
-          await sdk.restart(effects)
+          if (!signal.aborted) await sdk.restart(effects)
           return { result: 'success' }
         },
       },
@@ -79,7 +79,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     { imageId: 'electrs' },
     sdk.Mounts.of()
       .mountVolume({
-        volumeId: 'main',
+        volume: sdk.volumes.main,
         subpath: null,
         mountpoint: '/data',
         readonly: false,
@@ -170,7 +170,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     .addHealthCheck('sync', {
       ready: {
         display: i18n('Sync Progress'),
-        fn: async () => {
+        fn: async (signal) => {
           const unavailable = () => ({
             message: everSynced
               ? i18n(
@@ -182,16 +182,19 @@ export const main = sdk.setupMain(async ({ effects }) => {
             result: 'loading' as const,
           })
 
-          const chainInfo = await electrsContainer.exec([
-            'curl',
-            '--fail',
-            '--max-time',
-            '10',
-            '--silent',
-            '--show-error',
-            `http://${rpc}/rest/chaininfo.json`,
-          ])
-          if (chainInfo.exitCode !== 0) return unavailable()
+          const chainInfo = await electrsContainer.exec(
+            [
+              'curl',
+              '--fail',
+              '--max-time',
+              '10',
+              '--silent',
+              '--show-error',
+              `http://${rpc}/rest/chaininfo.json`,
+            ],
+            { abort: signal },
+          )
+          if (signal.aborted || chainInfo.exitCode !== 0) return unavailable()
 
           let bitcoinHeight: number
           try {
@@ -221,7 +224,10 @@ IFS= read -t 10 -r line <&3 || exit 2
 printf '%s' "$line"`
 
           for (let attempt = everSynced ? 3 : 1; attempt > 0; attempt--) {
-            const res = await electrsContainer.exec(['bash', '-c', probe], {})
+            const res = await electrsContainer.exec(['bash', '-c', probe], {
+              abort: signal,
+            })
+            if (signal.aborted) return unavailable()
             if (res.exitCode !== 0) continue
 
             try {
@@ -239,8 +245,15 @@ printf '%s' "$line"`
 
               if (indexedHeight >= bitcoinHeight - 1) {
                 if (!everSynced) {
-                  await storeJson.merge(effects, { everSynced: true })
-                  everSynced = true
+                  await storeJson.update(effects, (state) => {
+                    // Reindex resets the flags under the same lock.
+                    if (signal.aborted) return null
+                    return {
+                      ...(state ?? storeJson.validate({})),
+                      everSynced: true,
+                    }
+                  })
+                  if (!signal.aborted) everSynced = true
                 }
                 return { message: i18n('Fully synced'), result: 'success' }
               }

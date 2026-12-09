@@ -113,6 +113,8 @@ electrs listens **unencrypted** on 50001 inside the container, and StartOS termi
 
 A plaintext external port is allocated too, but it is reachable only at the bridge address, by the host and by other services, source-filtered to that subnet. No LAN or WAN gateway gets a forward for it. That is the address dependents such as Mempool, Specter and Canary resolve, and it is what replaced the retired `.startos` DNS name.
 
+**Both ports are forwarded over TCP only**, the only transport the Electrum protocol uses.
+
 The scheme override is what renders an address as `ssl://host:port`; without it the bind would print a bare `host:port` with nothing marking it as TLS.
 
 **Clients that accept or pin an unrecognised certificate connect as-is.** The Electrum desktop wallet is the exception — it rejects the device's CA chain on every address, and needs the client-side step documented at <https://docs.start9.com/bitcoin-guides/connecting-wallets>.
@@ -180,7 +182,7 @@ During an index build electrs processes a whole batch before servicing requests,
 
 ## Backups and Restore
 
-The `main` volume is copied **except the index**, which is excluded, along with the previous-format index kept for a downgrade.
+The `main` volume is copied **except the index**, which is excluded, along with the previous-format index kept for a downgrade and any `*.unparseable-*` copy the SDK sets aside of a config file it could not parse.
 
 So the backup is the configuration and the two flags — kilobytes rather than the tens of gigabytes the index occupies. The trade is explicit: a restored instance **rebuilds its index from scratch**, taking the same hours a fresh install does, and nothing that depends on electrs works until it finishes.
 
